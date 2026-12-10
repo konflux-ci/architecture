@@ -260,7 +260,7 @@ spec:
 | `spec.targetConfig[].batchPolicy.maxWaitTime` | `duration` | Overrides `batchDefaults.maxWaitTime` for this target. |
 | `spec.targetConfig[].batchPolicy.failurePolicy` | `enum` | Overrides `batchDefaults.failurePolicy` for this target. |
 | `spec.actions.forceFire` | `object` | One-shot action field. When set, the controller force-fires the batch for the specified target regardless of debounce state. Cleared after processing. |
-| `spec.actions.forceFire.target` | `string` | Required. Name of the target component whose batch should be force-fired. Must match a target in `activeBatches`. When two batches coexist for the same target, `forceFire` applies to the batch that can act on it: the accepting batch (`Accumulating`/`Blocked`) or a `Failed` batch. A batch in `Firing` or `Completed` ignores the action. |
+| `spec.actions.forceFire.target` | `string` | Required. Name of the target component whose batch should be force-fired. If no matching eligible batch exists (no matching batch, or only a `Firing`/`Completed` batch), the action is ignored and cleared with a `ForceFireIgnored` Condition (see Manual Override). If an accepting batch (`Accumulating`/`Blocked`) and a `Failed` batch coexist for the target, the accepting batch takes priority; otherwise the `Failed` batch is selected. |
 | `spec.actions.forceFire.includePartial` | `bool` | Optional. Default: `true`. When `true`, fires with whatever has accumulated (excluding failed). When `false`, fires only if no component is in `failed`; otherwise the action is rejected (see Manual Override). |
 
 **Why batching is declared on the target, not per-edge:** Batching is
@@ -361,6 +361,7 @@ stateDiagram-v2
     Accumulating --> Blocked : failure [Block]
     Accumulating --> Firing : timer / forceFire
     Blocked --> Accumulating : fix
+    Blocked --> Firing : fix [hardDeadline passed]
     Blocked --> Firing : forceFire
     Firing --> Completed : PLR ok
     Firing --> Failed : PLR fail
@@ -401,6 +402,10 @@ when builds arrive during `Firing`/`Failed`/`Completed`.
 | **Failed** | Recorded in **next batch** (create if needed → next `Accumulating`). This batch stays `Failed`. | Same -- recorded in **next batch**. | n/a | → `Firing`. Create new PLR with same `accumulated`. | n/a | n/a |
 | **Completed** | **Next batch** created (→ next `Accumulating`). This batch cleaned up. | Same -- recorded in **next batch**. This batch cleaned up. | n/a | Ignored (nothing to fire). | n/a | n/a |
 
+A `forceFire` request with `includePartial: false` is rejected with no state
+change if any component remains in `failed`; this condition applies to each
+`forceFire` cell above (see Manual Override).
+
 
 ### Batch Grouping
 
@@ -439,7 +444,7 @@ PLRs the schema is extended:
 
 | Annotation | Batched value |
 |---|---|
-| `build.appstudio.redhat.com/nudged-components` | Unchanged (target component name). |
+| `build.appstudio.redhat.com/nudged-components` | Value remains the target component name; prefix migration follows [ADR 71](0071-konflux-labels-annotations-finalizers.md)'s controlled deprecation process. |
 | `build.konflux-ci.dev/nudging-components` | JSON array of source component names: `["operand-a","operand-b",...]`. Replaces the singular `nudging-component`. |
 | `build.konflux-ci.dev/nudging-digests` | JSON object mapping component name to digest: `{"operand-a":"sha256:abc...","operand-b":"sha256:def..."}`. Replaces the singular `nudging-image`. |
 | `build.konflux-ci.dev/batch-id` | `<target>-<createdAt-epoch>` (e.g., `bundle-1721126400`). Links the PLR to the batch for observability. |
@@ -833,6 +838,7 @@ from the nudge edges themselves -- no external group reference needed.
 
 ## References
 
+- [ADR 71 -- Replace Appstudio Labels, Annotations, and Finalizers with Konflux equivalents](0071-konflux-labels-annotations-finalizers.md)
 - [ADR 67 -- NudgeConfig Singleton CRD](0067-nudging-relationship-singleton-crd.md)
 - [ADR 29 -- Component Dependencies](0029-component-dependencies.md)
 - [ADR 56 -- Revised Component Model](0056-revised-component-model.md)
