@@ -1,5 +1,5 @@
 ---
-title: "72. Batched Nudging for Many-to-One Component Dependencies"
+title: "76. Batched Nudging for Many-to-One Component Dependencies"
 status: Proposed
 applies_to:
   - integration-service
@@ -9,7 +9,7 @@ topics:
   - scalability
 ---
 
-# 72. Batched Nudging for Many-to-One Component Dependencies
+# 76. Batched Nudging for Many-to-One Component Dependencies
 
 Date: 2026-07-19
 
@@ -660,7 +660,7 @@ intervention, just one batch cycle later.
 
 For immediate-mode nudging, integration-service processes build
 PipelineRuns on completion via its reconciliation loop and marks them
-with a `test.appstudio.openshift.io/component-nudge-processed` annotation 
+with a `test.appstudio.openshift.io/component-nudge-processed` annotation
 (IS-owned key, separate from build-service's `build.appstudio.openshift.io/component-nudge-processed`) to prevent duplicate
 
 processing (PR #1604). This relies on the controller processing the PLR
