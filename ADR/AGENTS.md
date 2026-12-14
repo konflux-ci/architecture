@@ -7,6 +7,7 @@ Status: Ac=Accepted Im=Implemented Ib=Implementable Pr=Proposed Ap=Approved Rp=R
 0059 Ib 66L Backend Usage Telemetry Collection from Konflux Clusters
 0076 Pr 846L Batched Nudging for Many-to-One Component Dependencies
 0046 Im 157L Build a common Task Runner image
+0075 Pr 240L Build Pipeline Prioritization Classes
 0047 Ss 71L Caching for container base images used during builds
 0007 Ac 89L Change Management Process
 0029 Ac 192L Component Dependencies
