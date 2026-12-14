@@ -1,26 +1,74 @@
 name: labeler
 
-on: [pull_request]
+on:
+  workflow_run:
+    workflows: [Lint and Validate]
+    types: [completed]
 
-permissions:
-  pull-requests: write
+permissions: {}
 
 jobs:
   labeler:
+    if: github.event.workflow_run.event == 'pull_request'
+    concurrency:
+      group: pr-size-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_sha }}
     runs-on: ubuntu-latest
     name: Label the PR size
+    permissions:
+      pull-requests: write
     steps:
-      - uses: codelytv/pr-size-labeler@v1
+      # The workflow runs from the default branch and uses only GitHub API metadata.
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          xs_label: 'size/XS'
-          xs_max_size: '5'
-          s_label: 'size/S'
-          s_max_size: '15'
-          m_label: 'size/M'
-          m_max_size: '50'
-          l_label: 'size/L'
-          l_max_size: '200'
-          xl_label: 'size/XL'
-          fail_if_xl: 'false'
-          github_api_url: 'https://api.github.com'
+          script: |
+            const run = context.payload.workflow_run;
+            if (!run.head_repository || !run.head_branch) return;
+
+            const { owner, repo } = context.repo;
+            // GitHub can leave workflow_run.pull_requests empty for forks.
+            const candidates = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+            });
+            const sizeLimits = [
+              [5, 'size/XS'],
+              [15, 'size/S'],
+              [50, 'size/M'],
+              [200, 'size/L'],
+              [Infinity, 'size/XL'],
+            ];
+
+            for (const candidate of candidates) {
+              if (candidate.head.repo?.id !== run.head_repository.id ||
+                  candidate.head.sha !== run.head_sha) continue;
+
+              const issue = { owner, repo, issue_number: candidate.number };
+              const { data: pull } = await github.rest.pulls.get({
+                owner, repo, pull_number: candidate.number,
+              });
+              if (pull.state !== 'open' || pull.head.sha !== run.head_sha ||
+                  !['main', 'master'].includes(pull.base.ref)) continue;
+
+              const changedLines = pull.additions + pull.deletions;
+              const [, sizeLabel] = sizeLimits.find(([limit]) => changedLines < limit);
+              const previousLabels = pull.labels.map(({ name }) => name);
+              const needsLabel = !previousLabels.includes(sizeLabel);
+              if (needsLabel) {
+                await github.rest.issues.addLabels({ ...issue, labels: [sizeLabel] });
+              }
+
+              for (const [, label] of sizeLimits) {
+                if (label !== sizeLabel && previousLabels.includes(label)) {
+                  await github.rest.issues.removeLabel({ ...issue, name: label });
+                }
+              }
+
+              if (needsLabel && sizeLabel === 'size/XL') {
+                await github.rest.issues.createComment({
+                  ...issue,
+                  body: 'This PR exceeds the recommended size of 1000 lines. Please make sure you are NOT addressing multiple issues with one PR. Note this PR might be rejected due to its size.',
+                });
+              }
+            }
